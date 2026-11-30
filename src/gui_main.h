@@ -39,7 +39,7 @@ void cue_track_for_playback(GtkTreeStore * store, GtkTreeIter * piter, cue_t * c
 
 void apply_theme();
 void create_gui(int argc, char ** argv, int optind, int enqueue,
-		unsigned long rate, unsigned long rb_audio_size);
+		unsigned long rate);
 
 void run_gui(void);
 

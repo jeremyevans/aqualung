@@ -1337,17 +1337,6 @@ sndio_reinit(thread_info_t * info, int verbose) {
 	struct sio_hdl * sndio_hdl;
 	struct sio_par sndio_par;
 
-        if (info->out_SR > MAX_SAMPLERATE) {
-		if (verbose) {
-			fprintf(stderr, "\nThe sample rate you set (%ld Hz) is higher than MAX_SAMPLERATE.\n",
-				info->out_SR);
-			fprintf(stderr, "This is an arbitrary limit, which you may safely enlarge "
-				"if you really need to.\n");
-			fprintf(stderr, "Currently MAX_SAMPLERATE = %d Hz.\n", MAX_SAMPLERATE);
-		}
-                return -2;
-        }
-
 	sndio_hdl = sio_open(NULL, SIO_PLAY, 0);
 	if (sndio_hdl == NULL) {
 		if (verbose) {
@@ -1426,17 +1415,6 @@ oss_init(thread_info_t * info, int verbose, gboolean realtime, int priority) {
 
 	int ioctl_arg;
 	int ioctl_status;
-
-        if (info->out_SR > MAX_SAMPLERATE) {
-		if (verbose) {
-			fprintf(stderr, "\nThe sample rate you set (%ld Hz) is higher than MAX_SAMPLERATE.\n",
-				info->out_SR);
-			fprintf(stderr, "This is an arbitrary limit, which you may safely enlarge "
-				"if you really need to.\n");
-			fprintf(stderr, "Currently MAX_SAMPLERATE = %d Hz.\n", MAX_SAMPLERATE);
-		}
-                return -2;
-        }
 
 	/* open dsp device */
 	info->fd_oss = open(device_name, O_WRONLY, 0);
@@ -1649,7 +1627,6 @@ alsa_init(thread_info_t * info, int verbose) {
 /* return values:
  *  0 : success
  * -1 : couldn't connect to Jack
- * -N : Jack sample rate (N) out of range
  */
 int
 jack_init(thread_info_t * info) {
@@ -1664,10 +1641,7 @@ jack_init(thread_info_t * info) {
 	jack_set_process_callback(jack_client, process, info);
 	jack_on_info_shutdown(jack_client, jack_info_shutdown, info);
 
-        if ((info->out_SR = jack_get_sample_rate(jack_client)) > MAX_SAMPLERATE) {
-		jack_client_close(jack_client);
-                return -info->out_SR;
-        }
+	info->out_SR = jack_get_sample_rate(jack_client);
         out_L_port = jack_port_register(jack_client, "out_L", JACK_DEFAULT_AUDIO_TYPE, JackPortIsOutput, 0);
         out_R_port = jack_port_register(jack_client, "out_R", JACK_DEFAULT_AUDIO_TYPE, JackPortIsOutput, 0);
 
@@ -1759,8 +1733,7 @@ jack_client_start(void) {
 #ifdef HAVE_PULSE
 /* return values:
  *  0 : success
- *  -1: sample rate out of range
- *  +N: unable to initilize PulseAudio
+ *  N : unable to initialize PulseAudio
  *       N = error code returned by PulseAudio.
  */
 int
@@ -1769,17 +1742,6 @@ pulse_init(thread_info_t * info, int verbose, gboolean realtime, int priority) {
 	int err = 0;
 	pa_buffer_attr attr;
 
-	if (info->out_SR > MAX_SAMPLERATE) {
-		if (verbose) {
-			fprintf(stderr, "\nThe sample rate you set (%ld Hz) is higher than MAX_SAMPLERATE.\n",
-				info->out_SR);
-			fprintf(stderr, "This is an arbitrary limit, which you may safely enlarge "
-				"if you really need to.\n");
-			fprintf(stderr, "Currently MAX_SAMPLERATE = %d Hz.\n", MAX_SAMPLERATE);
-		}
-		return -1;
-	}
-	
 	info->pa_spec.format = PA_SAMPLE_FLOAT32NE;
 	info->pa_spec.channels = 2;
 	info->pa_spec.rate = info->out_SR;
@@ -1802,7 +1764,7 @@ pulse_init(thread_info_t * info, int verbose, gboolean realtime, int priority) {
 				 NULL, &attr, &err);
 	if (!info->pa) {
 		if (verbose) {
-			fprintf(stderr, "Unable to initilize PulseAudio: %s\n", pa_strerror(err));
+			fprintf(stderr, "Unable to initialize PulseAudio: %s\n", pa_strerror(err));
 		}
 		return err;
 	}
@@ -1946,7 +1908,6 @@ pipewire_close(thread_info_t * info) {
 
 /* return values:
  *  0 : success
- *  -1: sample rate out of range
  *  -2: unable to connect to PipeWire
  */
 int
@@ -1960,17 +1921,6 @@ pipewire_init(thread_info_t * info, int verbose) {
 	struct timespec timeout;
 	enum pw_stream_state state;
 	unsigned long latency = output_buffer_size;
-
-	if (info->out_SR > MAX_SAMPLERATE) {
-		if (verbose) {
-			fprintf(stderr, "\nThe sample rate you set (%ld Hz) is higher than MAX_SAMPLERATE.\n",
-				info->out_SR);
-			fprintf(stderr, "This is an arbitrary limit, which you may safely enlarge "
-				"if you really need to.\n");
-			fprintf(stderr, "Currently MAX_SAMPLERATE = %d Hz.\n", MAX_SAMPLERATE);
-		}
-		return -1;
-	}
 
 	if ((l_buf = calloc(PIPEWIRE_MAX_FRAMES, sizeof(float))) == NULL ||
 	    (r_buf = calloc(PIPEWIRE_MAX_FRAMES, sizeof(float))) == NULL) {
@@ -2748,16 +2698,6 @@ print_jack_failed_connection(void) {
 		client_name);
 	fprintf(stderr, "Please consider the possibilities, and perhaps (re)start JACK.\n");
 }
-
-
-void
-print_jack_SR_out_of_range(int SR) {
-
-	fprintf(stderr, "\nThe JACK sample rate (%d Hz) is higher than MAX_SAMPLERATE.\n", SR);
-	fprintf(stderr, "This is an arbitrary limit, which you may safely enlarge "
-		"if you really need to.\n");
-	fprintf(stderr, "Currently MAX_SAMPLERATE = %d Hz.\n", MAX_SAMPLERATE);
-}
 #endif /* HAVE_JACK */
 
 
@@ -3351,8 +3291,6 @@ main(int argc, char ** argv) {
 		ret = jack_init(&thread_info);
 		if (ret == -1) {
 			printf("JACK server not found\n");
-		} else if (ret < 0) {
-			printf("Output samplerate (%d Hz) out of range\n", -ret);
 		} else {
 			output = JACK_DRIVER;
 			rate = thread_info.out_SR;
@@ -3371,9 +3309,7 @@ main(int argc, char ** argv) {
 		thread_info.out_SR = rate;
 
 		ret = pipewire_init(&thread_info, 0);
-		if (ret == -1) {
-			printf("sample rate out of range!\n");
-		} else if (ret < 0) {
+		if (ret < 0) {
 			printf("unable to connect to PipeWire: %s\n", pipewire_strerror());
 		} else {
 			output = PIPEWIRE_DRIVER;
@@ -3391,9 +3327,7 @@ main(int argc, char ** argv) {
 		thread_info.out_SR = rate;
 
 		ret = pulse_init(&thread_info, 0, try_realtime, priority);
-		if (ret == -1) {
-			printf("sample rate out of range!\n");
-		} else if (ret > 0) {
+		if (ret > 0) {
 			printf("unable to initialize PulseAudio: %s\n", pa_strerror(ret));
 		} else {
 			output = PULSE_DRIVER;
@@ -3508,9 +3442,6 @@ main(int argc, char ** argv) {
 			int ret = jack_init(&thread_info);
 			if (ret == -1) {
 				print_jack_failed_connection();
-				exit(1);
-			} else if (ret < 0) {
-				print_jack_SR_out_of_range(-ret);
 				exit(1);
 			} else {
 				rate = thread_info.out_SR;
@@ -3629,7 +3560,7 @@ main(int argc, char ** argv) {
 	}
 #endif /* HAVE_WINMM */
 
-	create_gui(argc, argv, optind, enqueue, rate, RB_AUDIO_SIZE * rate / 44100.0);
+	create_gui(argc, argv, optind, enqueue, rate);
 	setup_app_socket();
 	run_gui(); /* control stays here until user exits program */
 	close_app_socket();

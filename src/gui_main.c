@@ -143,7 +143,6 @@ fileinfo_t fileinfo;
 status_t status;
 unsigned long out_SR;
 extern int output;
-unsigned long rb_size;
 unsigned long long total_samples;
 unsigned long long sample_pos;
 
@@ -3451,7 +3450,7 @@ apply_theme() {
 
 void
 create_gui(int argc, char ** argv, int optind, int enqueue,
-	   unsigned long rate, unsigned long rb_audio_size) {
+	   unsigned long rate) {
 
 	char path[MAXLEN];
 	GList * glist = NULL;
@@ -3460,7 +3459,6 @@ create_gui(int argc, char ** argv, int optind, int enqueue,
 	srand(time(0));
 	sample_pos = 0;
 	out_SR = rate;
-	rb_size = rb_audio_size;
 
 	gtk_init(&argc, &argv);
 #ifdef HAVE_LADSPA

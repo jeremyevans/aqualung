@@ -63,11 +63,8 @@
 #include "athread.h"
 
 
-#define MAX_SAMPLERATE 96000
-
-
 /* audio ringbuffer size in stereo frames */
-#define RB_AUDIO_SIZE 32768
+#define RB_AUDIO_SIZE 65536
 
 /* control ringbuffer size in bytes */
 #define RB_CONTROL_SIZE 32768
